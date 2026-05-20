@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - WorkWatch AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        dark: {
+                            900: '#0a0a0c',
+                            800: '#121214',
+                            700: '#1c1c1f',
+                            600: '#2a2a2e'
+                        },
+                        accent: {
+                            primary: '#3b82f6',
+                            secondary: '#10b981',
+                            warning: '#f59e0b',
+                            danger: '#ef4444'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #0a0a0c; color: #e2e8f0; }
+        .glass-card { background: rgba(18, 18, 20, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.05); }
+        .status-pulse { position: relative; }
+        .status-pulse::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: currentColor;
+            animation: pulse 2s infinite;
+        }
+        @@keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(2.5); opacity: 0; }
+        }
+        .feed-item { animation: slideIn 0.3s ease-out; }
+        @@keyframes slideIn {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #2a2a2e; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3a3a3e; }
+        .toggle-checkbox:checked { right: 0; border-color: #3b82f6; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #3b82f6; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+    @{
+        var title = ViewData["Title"]?.ToString() ?? "";
+        string NavCls(string match) =>
+            title == match
+                ? "flex items-center gap-3 px-4 py-3 bg-accent-primary/10 text-accent-primary rounded-xl font-medium transition-all"
+                : "flex items-center gap-3 px-4 py-3 text-gray-400 hover:bg-dark-700 hover:text-white rounded-xl transition-all";
+    }
+
+    <aside class="w-64 bg-dark-800 border-r border-dark-600 flex-shrink-0 hidden md:flex flex-col">
+        <div class="p-6 flex items-center gap-3">
+            <div class="w-10 h-10 bg-accent-primary rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20">
+                <i class="fas fa-eye text-white text-xl"></i>
+            </div>
+            <span class="text-xl font-bold tracking-tight">WorkWatch<span class="text-accent-primary">AI</span></span>
+        </div>
+
+        <nav class="flex-1 px-4 space-y-2 mt-4">
+            <a asp-page="/Index" class="@NavCls("Dashboard")">
+                <i class="fas fa-th-large"></i> Dashboard
+            </a>
+            <a asp-page="/Workers" class="@NavCls("Trabajadores")">
+                <i class="fas fa-users"></i> Trabajadores
+            </a>
+            <a asp-page="/Sessions" class="@NavCls("Sesiones Activas")">
+                <i class="fas fa-desktop"></i> Sesiones Activas
+            </a>
+            <a asp-page="/Live" class="@NavCls("En Vivo")">
+                <i class="fas fa-bolt"></i> En Vivo
+            </a>
+            <a asp-page="/Reports" class="@NavCls("Reportes")">
+                <i class="fas fa-chart-line"></i> Reportes
+            </a>
+            <a asp-page="/Alerts" class="@NavCls("Alertas")">
+                <i class="fas fa-bell"></i> Alertas
+            </a>
+            <a asp-page="/Settings" class="@NavCls("Configuración")">
+                <i class="fas fa-cog"></i> Configuración
+            </a>
+        </nav>
+
+        <div class="p-4 border-t border-dark-600">
+            <div class="bg-dark-700 rounded-2xl p-4 flex items-center gap-3">
+                <img src="https://ui-avatars.com/api/?name=Admin&background=3b82f6&color=fff" class="w-10 h-10 rounded-full" alt="Admin">
+                <div class="overflow-hidden">
+                    <p class="text-sm font-semibold truncate">Admin Panel</p>
+                    <p class="text-xs text-gray-500 truncate">JobMonitor</p>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+        @RenderBody()
+    </main>
+
+    <!-- Lightbox global -->
+    <div id="lb-overlay" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm items-center justify-center p-6 cursor-zoom-out">
+        <button id="lb-close" class="absolute top-6 right-6 w-12 h-12 rounded-full bg-dark-700/80 hover:bg-dark-600 text-white flex items-center justify-center transition-all" aria-label="Cerrar">
+            <i class="fas fa-times text-xl"></i>
+        </button>
+        <img id="lb-image" src="" alt="screenshot" class="max-w-[95vw] max-h-[90vh] rounded-xl shadow-2xl border border-white/10 cursor-default" />
+        <div id="lb-caption" class="absolute bottom-6 left-1/2 -translate-x-1/2 bg-dark-800/80 backdrop-blur px-4 py-2 rounded-lg text-xs text-gray-300 font-mono"></div>
+    </div>
+
+    <script>
+        (function() {
+            const overlay = document.getElementById('lb-overlay');
+            const img = document.getElementById('lb-image');
+            const cap = document.getElementById('lb-caption');
+            const closeBtn = document.getElementById('lb-close');
+
+            function open(src, caption) {
+                img.src = src;
+                cap.textContent = caption || '';
+                overlay.classList.remove('hidden');
+                overlay.classList.add('flex');
+                document.body.style.overflow = 'hidden';
+            }
+            function close() {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+                img.src = '';
+                document.body.style.overflow = '';
+            }
+
+            overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+            closeBtn.addEventListener('click', e => { e.stopPropagation(); close(); });
+            document.addEventListener('keydown', e => { if (e.key === 'Escape' && !overlay.classList.contains('hidden')) close(); });
+
+            document.addEventListener('click', e => {
+                const a = e.target.closest('a[data-lightbox]');
+                if (!a) return;
+                e.preventDefault();
+                open(a.getAttribute('href'), a.getAttribute('data-caption') || '');
+            });
+
+            window.JobMonitor = window.JobMonitor || {};
+            window.JobMonitor.lightbox = { open, close };
+        })();
+    </script>
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

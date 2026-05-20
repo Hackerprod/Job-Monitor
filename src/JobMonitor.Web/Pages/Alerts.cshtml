@@ -1,0 +1,83 @@
+@page
+@model AlertsModel
+@{ ViewData["Title"] = "Alertas"; }
+
+<header class="h-16 bg-dark-800/50 border-b border-dark-600 flex items-center justify-between px-8 backdrop-blur-md">
+    <div class="flex items-center gap-3">
+        <h2 class="text-xl font-bold">Alertas</h2>
+        @{
+            var pending = Model.Items.Count(a => !a.Acknowledged);
+        }
+        @if (pending > 0)
+        {
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-accent-danger/10 text-accent-danger">
+                @pending sin revisar
+            </span>
+        }
+    </div>
+    <span class="text-xs text-gray-500">Últimas @Model.Items.Count</span>
+</header>
+
+<div class="flex-1 overflow-y-auto p-8">
+    @if (Model.Items.Count == 0)
+    {
+        <div class="text-center py-24">
+            <i class="fas fa-shield-alt text-6xl text-accent-secondary/30"></i>
+            <h3 class="mt-4 text-lg font-medium text-gray-400">Sin alertas</h3>
+            <p class="mt-1 text-sm text-gray-600">Todo en orden. No hay alertas pendientes.</p>
+        </div>
+    }
+    else
+    {
+        <div class="space-y-3">
+            @foreach (var a in Model.Items)
+            {
+                var (borderCls, iconCls, iconColor) = a.Kind switch
+                {
+                    "LongIdle" => ("border-accent-warning/30", "fa-hourglass-half", "warning"),
+                    "SessionTimeout" => ("border-accent-danger/30", "fa-plug", "danger"),
+                    "LowDailyHours" => ("border-accent-warning/30", "fa-chart-line", "warning"),
+                    _ => ("border-dark-600", "fa-bell", "primary")
+                };
+                var bgCls = a.Acknowledged ? "bg-dark-700/30 opacity-60" : $"glass-card";
+
+                <div class="@bgCls rounded-2xl p-5 border @borderCls">
+                    <div class="flex items-start justify-between gap-4">
+                        <div class="flex items-start gap-3 min-w-0 flex-1">
+                            <div class="w-10 h-10 rounded-xl bg-@(iconColor == "primary" ? "blue" : iconColor == "warning" ? "yellow" : "red")-500/10 text-accent-@iconColor flex items-center justify-center shrink-0">
+                                <i class="fas @iconCls"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 mb-1 flex-wrap">
+                                    <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-@(iconColor == "primary" ? "blue" : iconColor == "warning" ? "yellow" : "red")-500/10 text-accent-@iconColor">@a.Kind</span>
+                                    <span class="text-xs text-gray-500 font-mono">@a.CreatedUtc.ToLocalTime().ToString("dd/MM HH:mm")</span>
+                                </div>
+                                <p class="text-sm @(a.Acknowledged ? "text-gray-500" : "text-gray-200")">@a.Message</p>
+                                @if (!a.Acknowledged && a.SessionId.HasValue)
+                                {
+                                    <a asp-page="/Session" asp-route-id="@a.SessionId" class="text-xs font-medium text-accent-primary hover:underline mt-1 inline-block">Ver sesión →</a>
+                                }
+                            </div>
+                        </div>
+                        <div class="shrink-0">
+                            @if (!a.Acknowledged)
+                            {
+                                <form method="post" asp-page-handler="Ack" asp-route-id="@a.Id">
+                                    <button type="submit" class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium bg-dark-700 text-gray-300 hover:bg-dark-600 transition-all">
+                                        <i class="fas fa-check mr-1.5"></i> Resolver
+                                    </button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium bg-dark-700 text-gray-500">
+                                    <i class="fas fa-check mr-1"></i> Visto
+                                </span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>

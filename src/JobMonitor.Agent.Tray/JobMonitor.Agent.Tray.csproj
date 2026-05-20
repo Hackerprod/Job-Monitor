@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\JobMonitor.Shared\JobMonitor.Shared.csproj" />
+    <ProjectReference Include="..\JobMonitor.Agent.Core\JobMonitor.Agent.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>JobMonitor</AssemblyName>
+    <ApplicationIcon></ApplicationIcon>
+    <Product>JobMonitor</Product>
+    <AssemblyTitle>JobMonitor</AssemblyTitle>
+    <Company>JobMonitor</Company>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,240 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Dashboard";
+
+    string FmtHm(int s)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, s));
+        return $"{(int)t.TotalHours:00}h {t.Minutes:00}m";
+    }
+
+    string AvatarUrl(string name) => $"https://ui-avatars.com/api/?name={Uri.EscapeDataString(name)}&background=random";
+
+    var prodSign = Model.ProductivityChangePct >= 0 ? "+" : "";
+    var prodColor = Model.ProductivityChangePct >= 0 ? "secondary" : "danger";
+}
+
+<header class="h-16 bg-dark-800/50 border-b border-dark-600 flex items-center justify-between px-8 backdrop-blur-md z-10">
+    <div class="flex items-center gap-4">
+        <h2 class="text-xl font-bold">Dashboard</h2>
+    </div>
+    <div class="flex items-center gap-6">
+        <span class="text-sm font-medium text-accent-secondary flex items-center gap-2">
+            <span class="w-2 h-2 bg-accent-secondary rounded-full status-pulse"></span>
+            Servidor Online
+        </span>
+    </div>
+</header>
+
+<div class="flex-1 overflow-y-auto p-8 space-y-8">
+    <!-- Stats Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div class="glass-card p-6 rounded-2xl">
+            <div class="flex justify-between items-start mb-4">
+                <div class="w-12 h-12 bg-blue-500/10 rounded-xl flex items-center justify-center text-accent-primary">
+                    <i class="fas fa-users text-xl"></i>
+                </div>
+            </div>
+            <h3 class="text-gray-400 text-sm font-medium">Total Trabajadores</h3>
+            <p class="text-3xl font-bold mt-1">@Model.TotalWorkers</p>
+        </div>
+        <div class="glass-card p-6 rounded-2xl">
+            <div class="flex justify-between items-start mb-4">
+                <div class="w-12 h-12 bg-green-500/10 rounded-xl flex items-center justify-center text-accent-secondary">
+                    <i class="fas fa-plug text-xl"></i>
+                </div>
+                @if (Model.ActiveSessions > 0)
+                {
+                    <span class="text-accent-secondary text-xs font-bold bg-accent-secondary/10 px-2 py-1 rounded-lg">Activo</span>
+                }
+            </div>
+            <h3 class="text-gray-400 text-sm font-medium">Sesiones Activas</h3>
+            <p class="text-3xl font-bold mt-1">@Model.ActiveSessions</p>
+        </div>
+        <div class="glass-card p-6 rounded-2xl">
+            <div class="flex justify-between items-start mb-4">
+                <div class="w-12 h-12 bg-yellow-500/10 rounded-xl flex items-center justify-center text-accent-warning">
+                    <i class="fas fa-hourglass-half text-xl"></i>
+                </div>
+                @if (Model.IdleNow > 0)
+                {
+                    <span class="text-accent-warning text-xs font-bold bg-accent-warning/10 px-2 py-1 rounded-lg">Alerta</span>
+                }
+            </div>
+            <h3 class="text-gray-400 text-sm font-medium">Usuarios Idle</h3>
+            <p class="text-3xl font-bold mt-1">@Model.IdleNow</p>
+        </div>
+        <div class="glass-card p-6 rounded-2xl">
+            <div class="flex justify-between items-start mb-4">
+                <div class="w-12 h-12 bg-purple-500/10 rounded-xl flex items-center justify-center text-purple-500">
+                    <i class="fas fa-percentage text-xl"></i>
+                </div>
+                @if (Model.ProductivityChangePct != 0)
+                {
+                    <span class="text-accent-@prodColor text-xs font-bold bg-accent-@(prodColor)/10 px-2 py-1 rounded-lg">@prodSign@Model.ProductivityChangePct%</span>
+                }
+            </div>
+            <h3 class="text-gray-400 text-sm font-medium">Productividad Promedio</h3>
+            <p class="text-3xl font-bold mt-1">@Model.ProductivityPct.ToString("0.0")%</p>
+        </div>
+    </div>
+
+    <!-- Charts Section -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 glass-card p-6 rounded-2xl">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-lg font-bold">Actividad Semanal</h3>
+                <span class="text-xs text-gray-500">Horas activas por día (últimos 7 días)</span>
+            </div>
+            <div class="h-64">
+                <canvas id="activityChart"></canvas>
+            </div>
+        </div>
+        <div class="glass-card p-6 rounded-2xl">
+            <h3 class="text-lg font-bold mb-6">Distribución de Tiempo</h3>
+            <div class="h-64">
+                <canvas id="distributionChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Active Sessions Table -->
+    <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="p-6 border-b border-dark-600 flex justify-between items-center">
+            <h3 class="text-lg font-bold">Sesiones en Tiempo Real</h3>
+            <a asp-page="/Sessions" class="text-accent-primary text-sm font-medium hover:underline">Ver todas</a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left">
+                <thead>
+                    <tr class="text-gray-500 text-xs uppercase tracking-wider border-b border-dark-600">
+                        <th class="px-6 py-4 font-semibold">Trabajador</th>
+                        <th class="px-6 py-4 font-semibold">Estado</th>
+                        <th class="px-6 py-4 font-semibold">Ventana Actual</th>
+                        <th class="px-6 py-4 font-semibold">Tiempo Activo</th>
+                        <th class="px-6 py-4 font-semibold">Último Screenshot</th>
+                        <th class="px-6 py-4 font-semibold text-right">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-dark-600">
+                    @if (Model.Recent.Count == 0)
+                    {
+                        <tr><td colspan="6" class="px-6 py-12 text-center text-gray-500">Sin sesiones todavía. Abre el agente en un equipo y refresca.</td></tr>
+                    }
+                    @foreach (var r in Model.Recent)
+                    {
+                        string statusCls, statusText;
+                        if (!r.IsActive) { statusCls = "bg-accent-danger/10 text-accent-danger"; statusText = "Desconectado"; }
+                        else if (r.IsIdle) { statusCls = "bg-accent-warning/10 text-accent-warning"; statusText = "Idle"; }
+                        else { statusCls = "bg-accent-secondary/10 text-accent-secondary"; statusText = "Activo"; }
+
+                        <tr class="hover:bg-white/5 transition-colors">
+                            <td class="px-6 py-4">
+                                <div class="flex items-center gap-3">
+                                    <img src="@(string.IsNullOrEmpty(r.AvatarPath) ? AvatarUrl(r.DisplayName) : "/" + r.AvatarPath)" class="w-8 h-8 rounded-full object-cover" alt="">
+                                    <div>
+                                        <p class="text-sm font-medium">@r.DisplayName</p>
+                                        <p class="text-xs text-gray-500">@r.WindowsUser@@@r.MachineName</p>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="px-6 py-4">
+                                <span class="px-2 py-1 @statusCls text-[10px] font-bold rounded-full uppercase">@statusText</span>
+                            </td>
+                            <td class="px-6 py-4">
+                                @if (!string.IsNullOrEmpty(r.CurrentProcessName))
+                                {
+                                    <div class="flex items-center gap-2">
+                                        <i class="fas fa-window-maximize text-gray-400"></i>
+                                        <span class="text-sm text-gray-300 truncate max-w-xs" title="@r.CurrentWindowTitle">@r.CurrentProcessName</span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-sm text-gray-600">—</span>
+                                }
+                            </td>
+                            <td class="px-6 py-4 text-sm text-gray-300 font-mono">@FmtHm(r.ActiveSeconds)</td>
+                            <td class="px-6 py-4">
+                                @if (!string.IsNullOrEmpty(r.LastScreenshot))
+                                {
+                                    <a href="~/@r.LastScreenshot" data-lightbox data-caption="@r.DisplayName" class="block w-16 h-10 bg-dark-600 rounded border border-dark-600 overflow-hidden hover:scale-110 transition-transform">
+                                        <img src="~/@r.LastScreenshot" class="w-full h-full object-cover opacity-50 hover:opacity-100" alt="Screen">
+                                    </a>
+                                }
+                                else
+                                {
+                                    <div class="w-16 h-10 bg-dark-600 rounded border border-dark-600 grayscale opacity-30 flex items-center justify-center text-[10px]">N/A</div>
+                                }
+                            </td>
+                            <td class="px-6 py-4 text-right">
+                                <a asp-page="/Session" asp-route-id="@r.SessionId" class="p-2 hover:bg-dark-600 rounded-lg transition-colors inline-block">
+                                    <i class="fas fa-external-link-alt text-gray-400"></i>
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const ctxActivity = document.getElementById('activityChart').getContext('2d');
+    new Chart(ctxActivity, {
+        type: 'line',
+        data: {
+            labels: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.WeeklyLabels)),
+            datasets: [{
+                label: 'Horas Activas',
+                data: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.WeeklyActiveHours)),
+                borderColor: '#3b82f6',
+                backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                fill: true, tension: 0.4, borderWidth: 3,
+                pointRadius: 4, pointBackgroundColor: '#3b82f6'
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b' } },
+                x: { grid: { display: false }, ticks: { color: '#64748b' } }
+            }
+        }
+    });
+
+    const ctxDist = document.getElementById('distributionChart').getContext('2d');
+    new Chart(ctxDist, {
+        type: 'doughnut',
+        data: {
+            labels: ['Activo', 'Inactivo', 'Desconectado'],
+            datasets: [{
+                data: [@Model.DistActiveSec, @Model.DistIdleSec, @Model.DistDisconnectedSec],
+                backgroundColor: ['#10b981', '#f59e0b', '#ef4444'],
+                borderWidth: 0, hoverOffset: 10
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'bottom', labels: { color: '#94a3b8', usePointStyle: true, padding: 20 } },
+                tooltip: {
+                    callbacks: {
+                        label: function(ctx) {
+                            const sec = ctx.parsed;
+                            const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60);
+                            return `${ctx.label}: ${h}h ${m}m`;
+                        }
+                    }
+                }
+            },
+            cutout: '70%'
+        }
+    });
+</script>
+}

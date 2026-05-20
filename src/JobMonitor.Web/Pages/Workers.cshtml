@@ -1,0 +1,185 @@
+@page
+@model WorkersModel
+@{
+    ViewData["Title"] = "Trabajadores";
+
+    string AvatarUrl(string name, string color) => $"https://ui-avatars.com/api/?name={Uri.EscapeDataString(name)}&background={color}&color=fff";
+
+    string FmtHm(int s)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, s));
+        return $"{(int)t.TotalHours}.{t.Minutes/6}h";
+    }
+}
+
+<header class="h-16 bg-dark-800/50 border-b border-dark-600 flex items-center justify-between px-8 backdrop-blur-md">
+    <h2 class="text-xl font-bold">Gestión de Trabajadores</h2>
+    <span class="text-xs text-gray-500">@Model.Items.Count trabajador@(Model.Items.Count == 1 ? "" : "es") registrado@(Model.Items.Count == 1 ? "" : "s")</span>
+</header>
+
+<div class="flex-1 overflow-y-auto p-8">
+    <div class="glass-card rounded-2xl overflow-hidden">
+        <form method="get" class="p-6 border-b border-dark-600 flex flex-wrap gap-4 justify-between items-center">
+            <div class="relative w-72">
+                <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"></i>
+                <input type="text" name="filter" value="@Model.Filter" placeholder="Filtrar por nombre, máquina o usuario..." class="w-full bg-dark-700 border-none rounded-lg py-2 pl-10 pr-4 text-sm focus:ring-2 focus:ring-accent-primary text-white">
+            </div>
+            <div class="flex gap-2 items-center">
+                <button type="submit" class="px-4 py-2 bg-accent-primary text-white rounded-lg text-sm hover:bg-blue-600 transition-all">Buscar</button>
+                @if (!string.IsNullOrEmpty(Model.Filter))
+                {
+                    <a asp-page="/Workers" class="px-4 py-2 bg-dark-700 rounded-lg text-sm hover:bg-dark-600 transition-all">Limpiar</a>
+                }
+            </div>
+        </form>
+
+        @if (Model.Items.Count == 0)
+        {
+            <div class="p-12 text-center text-gray-500">
+                <i class="fas fa-user-slash text-4xl mb-3 text-gray-700"></i>
+                <p>No hay trabajadores que coincidan.</p>
+            </div>
+        }
+        else
+        {
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 p-6">
+                @foreach (var w in Model.Items)
+                {
+                    string statusCls, statusText;
+                    if (!w.IsActive) { statusCls = "bg-dark-600 text-gray-400"; statusText = "DESHABILITADO"; }
+                    else if (!w.OnlineNow) { statusCls = "bg-dark-600 text-gray-400"; statusText = "OFFLINE"; }
+                    else if (w.IdleNow) { statusCls = "bg-accent-warning/10 text-accent-warning"; statusText = "IDLE"; }
+                    else { statusCls = "bg-accent-secondary/10 text-accent-secondary"; statusText = "ONLINE"; }
+
+                    var pctColor = w.WeekProductivityPct >= 80 ? "secondary" : w.WeekProductivityPct >= 50 ? "warning" : "danger";
+                    var avatarBg = w.OnlineNow ? (w.IdleNow ? "f59e0b" : "10b981") : "6b7280";
+                    var avatar = string.IsNullOrEmpty(w.AvatarPath) ? AvatarUrl(w.DisplayName, avatarBg) : $"/{w.AvatarPath}";
+
+                    <div class="bg-dark-700/50 border border-dark-600 rounded-xl p-5 hover:border-accent-primary/50 transition-all group" data-worker-id="@w.Id">
+                        <div class="flex justify-between items-start mb-4">
+                            <img src="@avatar" class="w-14 h-14 rounded-full border-2 border-dark-600 object-cover" alt="">
+                            <div class="flex gap-2">
+                                <button type="button" onclick="openRename('@w.Id', '@System.Web.HttpUtility.JavaScriptStringEncode(w.DisplayName)')" title="Editar nombre" class="text-gray-500 hover:text-white">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <form method="post" asp-page-handler="ToggleScreenshots" asp-route-id="@w.Id" class="inline">
+                                    <button type="submit" title="@(w.ScreenshotsEnabled ? "Desactivar capturas" : "Activar capturas")" class="text-gray-500 hover:text-white">
+                                        <i class="fas @(w.ScreenshotsEnabled ? "fa-camera" : "fa-camera-retro")"></i>
+                                    </button>
+                                </form>
+                                <form method="post" asp-page-handler="ToggleActive" asp-route-id="@w.Id" class="inline">
+                                    <button type="submit" title="@(w.IsActive ? "Deshabilitar" : "Habilitar")" class="text-gray-500 hover:text-accent-warning">
+                                        <i class="fas @(w.IsActive ? "fa-user-slash" : "fa-user-check")"></i>
+                                    </button>
+                                </form>
+                                <button type="button" onclick="confirmDelete('@w.Id', '@System.Web.HttpUtility.JavaScriptStringEncode(w.DisplayName)')" title="Eliminar trabajador" class="text-gray-500 hover:text-accent-danger">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <h4 class="text-lg font-bold">@w.DisplayName</h4>
+                        <p class="text-accent-primary text-sm mb-1"><code>@w.WindowsUser@@@w.MachineName</code></p>
+                        <p class="text-xs text-gray-500 mb-4">Conectado por primera vez el @w.FirstSeenUtc.ToLocalTime().ToString("dd/MM/yy")</p>
+                        <div class="space-y-3">
+                            <div class="flex justify-between text-xs">
+                                <span class="text-gray-500">Productividad Semanal</span>
+                                <span class="text-accent-@pctColor">@w.WeekProductivityPct.ToString("0.0")%</span>
+                            </div>
+                            <div class="w-full bg-dark-600 h-1.5 rounded-full overflow-hidden">
+                                <div class="bg-accent-@pctColor h-full" style="width: @w.WeekProductivityPct.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                            </div>
+                            <div class="flex items-center gap-4 mt-4 pt-4 border-t border-dark-600">
+                                <div class="text-center flex-1">
+                                    <p class="text-xs text-gray-500 uppercase">Hoy</p>
+                                    <p class="font-bold">@FmtHm(w.TodayActiveSeconds)</p>
+                                </div>
+                                <div class="text-center flex-1 border-x border-dark-600">
+                                    <p class="text-xs text-gray-500 uppercase">Sesiones 7d</p>
+                                    <p class="font-bold">@w.WeekSessionCount</p>
+                                </div>
+                                <div class="text-center flex-1">
+                                    <p class="text-xs text-gray-500 uppercase">Status</p>
+                                    <span class="text-[10px] @statusCls px-2 py-0.5 rounded-full font-bold">@statusText</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Modal Rename -->
+<div id="renameModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm items-center justify-center p-4">
+    <div class="glass-card rounded-2xl p-6 w-full max-w-md">
+        <h3 class="text-lg font-bold mb-4">Editar nombre</h3>
+        <form method="post" asp-page-handler="Rename">
+            <input type="hidden" name="id" id="renameId">
+            <label class="text-xs text-gray-400 uppercase font-bold">Nuevo nombre</label>
+            <input type="text" name="displayName" id="renameName" required class="w-full mt-2 bg-dark-700 border-none rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-accent-primary text-white">
+            <div class="flex justify-end gap-2 mt-6">
+                <button type="button" onclick="closeRename()" class="px-4 py-2 text-gray-400 hover:text-white text-sm">Cancelar</button>
+                <button type="submit" class="px-5 py-2 bg-accent-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium">Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Delete -->
+<div id="deleteModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm items-center justify-center p-4">
+    <div class="glass-card rounded-2xl p-6 w-full max-w-md">
+        <div class="flex items-start gap-3 mb-4">
+            <div class="w-10 h-10 rounded-xl bg-accent-danger/10 text-accent-danger flex items-center justify-center shrink-0">
+                <i class="fas fa-trash"></i>
+            </div>
+            <div>
+                <h3 class="text-lg font-bold">Eliminar trabajador</h3>
+                <p class="text-sm text-gray-400 mt-1">Esta acción eliminará <strong id="deleteName" class="text-white"></strong> junto con todas sus sesiones, eventos, capturas y alertas. <span class="text-accent-danger">No se puede deshacer.</span></p>
+            </div>
+        </div>
+        <form method="post" asp-page-handler="Delete">
+            <input type="hidden" name="id" id="deleteId">
+            <div class="flex justify-end gap-2 mt-2">
+                <button type="button" onclick="closeDelete()" class="px-4 py-2 text-gray-400 hover:text-white text-sm">Cancelar</button>
+                <button type="submit" class="px-5 py-2 bg-accent-danger hover:bg-red-600 text-white rounded-lg text-sm font-medium">Eliminar definitivamente</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function openRename(id, name) {
+        document.getElementById('renameId').value = id;
+        document.getElementById('renameName').value = name;
+        const m = document.getElementById('renameModal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+        setTimeout(() => document.getElementById('renameName').focus(), 0);
+    }
+    function closeRename() {
+        const m = document.getElementById('renameModal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+    }
+    function confirmDelete(id, name) {
+        document.getElementById('deleteId').value = id;
+        document.getElementById('deleteName').textContent = name;
+        const m = document.getElementById('deleteModal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+    }
+    function closeDelete() {
+        const m = document.getElementById('deleteModal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { closeRename(); closeDelete(); }
+    });
+    document.querySelectorAll('#renameModal, #deleteModal').forEach(m => {
+        m.addEventListener('click', e => { if (e.target === m) { closeRename(); closeDelete(); } });
+    });
+</script>
+}

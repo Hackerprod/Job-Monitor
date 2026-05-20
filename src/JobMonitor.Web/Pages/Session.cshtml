@@ -1,0 +1,263 @@
+@page "{id:guid}"
+@model SessionModel
+@using JobMonitor.Shared
+@using JobMonitor.Web.Data
+@{
+    ViewData["Title"] = "Sesión";
+
+    string FmtHms(int s)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, s));
+        return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
+    }
+    string FmtHm(int s)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, s));
+        return $"{(int)t.TotalHours:00}h {t.Minutes:00}m";
+    }
+    string AvatarUrl(string name) => $"https://ui-avatars.com/api/?name={Uri.EscapeDataString(name)}&background=3b82f6&color=fff";
+    string WorkerAvatar(Worker w) => string.IsNullOrEmpty(w.AvatarPath) ? AvatarUrl(w.DisplayName) : "/" + w.AvatarPath;
+
+    (string Label, string Color, string Icon) EventInfo(EventKind k) => k switch
+    {
+        EventKind.SessionStarted => ("Sesión iniciada", "secondary", "fa-play"),
+        EventKind.SessionEnded => ("Sesión terminada", "danger", "fa-stop"),
+        EventKind.IdleStarted => ("Entró en inactividad", "warning", "fa-pause"),
+        EventKind.IdleEnded => ("Volvió a actividad", "secondary", "fa-bolt"),
+        EventKind.WindowChanged => ("Cambio de ventana", "primary", "fa-window-maximize"),
+        EventKind.Paused => ("Pausado por el usuario", "primary", "fa-pause-circle"),
+        EventKind.Resumed => ("Reanudado", "primary", "fa-play-circle"),
+        _ => (k.ToString(), "primary", "fa-circle")
+    };
+}
+
+@if (Model.Session is null || Model.Worker is null)
+{
+    <header class="h-16 bg-dark-800/50 border-b border-dark-600 flex items-center px-8">
+        <h2 class="text-xl font-bold">Sesión no encontrada</h2>
+    </header>
+    <div class="flex-1 flex items-center justify-center">
+        <div class="text-center">
+            <i class="fas fa-exclamation-triangle text-5xl text-gray-700 mb-4"></i>
+            <p class="text-gray-500">La sesión solicitada no existe.</p>
+            <a asp-page="/Index" class="mt-4 inline-block bg-accent-primary hover:bg-blue-600 text-white px-5 py-2 rounded-lg text-sm">Volver al dashboard</a>
+        </div>
+    </div>
+    return;
+}
+
+@{
+    var s = Model.Session;
+    var w = Model.Worker;
+    var sessionElapsed = (int)((s.EndUtc ?? DateTime.UtcNow) - s.StartUtc).TotalSeconds;
+    var maxBucket = Model.HourBuckets.Count == 0 ? 1 : Model.HourBuckets.Max(b => b.ActiveSeconds + b.IdleSeconds);
+    if (maxBucket == 0) maxBucket = 1;
+}
+
+<header class="h-16 bg-dark-800/50 border-b border-dark-600 flex items-center justify-between px-8 backdrop-blur-md">
+    <div class="flex items-center gap-3">
+        <a asp-page="/Sessions" class="text-gray-500 hover:text-white"><i class="fas fa-arrow-left"></i></a>
+        <h2 class="text-xl font-bold">Detalle de Sesión</h2>
+        @if (Model.IsLive)
+        {
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-accent-secondary/10 text-accent-secondary">
+                <span class="w-1.5 h-1.5 bg-accent-secondary rounded-full status-pulse"></span> En Vivo
+            </span>
+        }
+        else
+        {
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-dark-600 text-gray-400">@s.EndReason</span>
+        }
+    </div>
+    <div class="text-xs text-gray-500 font-mono">Sesión iniciada @s.StartUtc.ToLocalTime().ToString("dd/MM HH:mm:ss")</div>
+</header>
+
+<div class="flex-1 overflow-y-auto p-8 space-y-8">
+    <!-- Worker header -->
+    <div class="glass-card rounded-2xl p-6 flex items-center gap-4">
+        <img src="@WorkerAvatar(w)" class="w-16 h-16 rounded-full border-2 border-dark-600 object-cover" alt="">
+        <div class="flex-1">
+            <h3 class="text-xl font-bold">@w.DisplayName</h3>
+            <p class="text-sm text-gray-500"><code>@w.WindowsUser@@@w.MachineName</code></p>
+        </div>
+        @if (Model.IsLive)
+        {
+            <div class="text-right">
+                <p class="text-xs text-gray-500 uppercase">Estado actual</p>
+                <div class="flex items-center gap-2 mt-1">
+                    @if (s.CurrentIsIdle)
+                    {
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium bg-accent-warning/10 text-accent-warning">
+                            <span class="w-2 h-2 bg-accent-warning rounded-full"></span> Inactivo
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium bg-accent-secondary/10 text-accent-secondary">
+                            <span class="w-2 h-2 bg-accent-secondary rounded-full status-pulse"></span> Activo
+                        </span>
+                    }
+                </div>
+                @if (!string.IsNullOrEmpty(s.CurrentProcessName))
+                {
+                    <p class="text-xs text-gray-400 mt-2 truncate max-w-xs" title="@s.CurrentWindowTitle">
+                        <i class="fas fa-window-maximize mr-1"></i> @s.CurrentProcessName
+                    </p>
+                }
+            </div>
+        }
+    </div>
+
+    <!-- Stats -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+        <div class="glass-card p-6 rounded-2xl">
+            <div class="w-12 h-12 bg-blue-500/10 rounded-xl flex items-center justify-center text-accent-primary mb-3">
+                <i class="fas fa-clock text-xl"></i>
+            </div>
+            <p class="text-gray-400 text-sm">Duración total</p>
+            <p class="text-2xl font-bold mt-1 font-mono">@FmtHm(sessionElapsed)</p>
+        </div>
+        <div class="glass-card p-6 rounded-2xl">
+            <div class="w-12 h-12 bg-green-500/10 rounded-xl flex items-center justify-center text-accent-secondary mb-3">
+                <i class="fas fa-bolt text-xl"></i>
+            </div>
+            <p class="text-gray-400 text-sm">Activo</p>
+            <p class="text-2xl font-bold text-accent-secondary mt-1 font-mono">@FmtHm(s.ActiveSeconds)</p>
+        </div>
+        <div class="glass-card p-6 rounded-2xl">
+            <div class="w-12 h-12 bg-yellow-500/10 rounded-xl flex items-center justify-center text-accent-warning mb-3">
+                <i class="fas fa-hourglass-half text-xl"></i>
+            </div>
+            <p class="text-gray-400 text-sm">Inactivo</p>
+            <p class="text-2xl font-bold text-accent-warning mt-1 font-mono">@FmtHm(s.IdleSeconds)</p>
+        </div>
+        <div class="glass-card p-6 rounded-2xl">
+            <div class="w-12 h-12 bg-red-500/10 rounded-xl flex items-center justify-center text-accent-danger mb-3">
+                <i class="fas fa-plug text-xl"></i>
+            </div>
+            <p class="text-gray-400 text-sm">Desconectado</p>
+            <p class="text-2xl font-bold text-accent-danger mt-1 font-mono">@FmtHm(s.DisconnectedSeconds)</p>
+        </div>
+    </div>
+
+    <!-- Gráfica por hora -->
+    <div class="glass-card rounded-2xl p-6">
+        <h3 class="text-lg font-bold mb-6">Actividad por hora</h3>
+        @if (Model.HourBuckets.Count == 0)
+        {
+            <p class="text-sm text-gray-500 text-center py-6">Sin datos suficientes</p>
+        }
+        else
+        {
+            <div class="space-y-2">
+                @foreach (var b in Model.HourBuckets)
+                {
+                    var total = b.ActiveSeconds + b.IdleSeconds;
+                    var actPct = total == 0 ? 0 : (int)((double)b.ActiveSeconds / maxBucket * 100);
+                    var idlePct = total == 0 ? 0 : (int)((double)b.IdleSeconds / maxBucket * 100);
+                    <div class="flex items-center gap-3">
+                        <span class="text-xs font-mono text-gray-500 w-12 shrink-0">@b.Hour.ToString("00"):00</span>
+                        <div class="flex-1 h-6 bg-dark-700 rounded-lg overflow-hidden flex">
+                            <div class="bg-accent-secondary h-full" style="width: @actPct%" title="Activo @FmtHms(b.ActiveSeconds)"></div>
+                            <div class="bg-accent-warning h-full" style="width: @idlePct%" title="Inactivo @FmtHms(b.IdleSeconds)"></div>
+                        </div>
+                        <span class="text-xs font-mono text-gray-400 w-20 text-right shrink-0">@FmtHm(total)</span>
+                    </div>
+                }
+            </div>
+            <div class="flex items-center gap-4 mt-4 text-xs text-gray-500">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-accent-secondary rounded"></span>Activo</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-accent-warning rounded"></span>Inactivo</span>
+            </div>
+        }
+    </div>
+
+    <!-- Eventos + Screenshots -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass-card rounded-2xl p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold">Historial de eventos</h3>
+                <span class="text-xs text-gray-500">@Model.Events.Count eventos</span>
+            </div>
+            <ul id="event-timeline" class="space-y-1 max-h-[60vh] overflow-y-auto pr-2">
+                @if (Model.Events.Count == 0)
+                {
+                    <li class="text-sm text-gray-500 text-center py-6">Aún sin eventos</li>
+                }
+                @foreach (var e in Model.Events.OrderByDescending(x => x.TimestampUtc))
+                {
+                    var info = EventInfo(e.Kind);
+                    <li class="flex items-start gap-3 p-3 rounded-lg hover:bg-white/5 feed-item">
+                        <div class="w-8 h-8 rounded-lg bg-@(info.Color == "primary" ? "blue" : info.Color == "secondary" ? "green" : info.Color == "warning" ? "yellow" : "red")-500/10 text-accent-@info.Color flex items-center justify-center shrink-0">
+                            <i class="fas @info.Icon text-xs"></i>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-sm font-medium">@info.Label</span>
+                                <span class="text-xs font-mono text-gray-500 shrink-0">@e.TimestampUtc.ToLocalTime().ToString("HH:mm:ss")</span>
+                            </div>
+                            @if (e.Kind == EventKind.WindowChanged)
+                            {
+                                <p class="text-xs text-gray-300 truncate">@e.ProcessName</p>
+                                <p class="text-xs text-gray-500 truncate" title="@e.WindowTitle">@e.WindowTitle</p>
+                            }
+                            else if (e.Kind == EventKind.IdleEnded && e.DurationSeconds > 0)
+                            {
+                                <p class="text-xs text-gray-500">Duró @FmtHms(e.DurationSeconds)</p>
+                            }
+                            else if (!string.IsNullOrEmpty(e.Note))
+                            {
+                                <p class="text-xs text-gray-500">@e.Note</p>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+
+        <div class="glass-card rounded-2xl p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold">Capturas de pantalla</h3>
+                <span class="text-xs text-gray-500">@Model.Screenshots.Count</span>
+            </div>
+            @if (Model.Screenshots.Count == 0)
+            {
+                <p class="text-sm text-gray-500 text-center py-6">Sin capturas todavía</p>
+            }
+            else
+            {
+                <div class="grid grid-cols-2 gap-3 max-h-[60vh] overflow-y-auto pr-2">
+                    @foreach (var sh in Model.Screenshots)
+                    {
+                        <a href="~/@sh.RelativePath" data-lightbox data-caption="@sh.CapturedUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")" class="block group">
+                            <div class="aspect-video bg-dark-900 rounded-lg overflow-hidden border border-dark-600 group-hover:border-accent-primary transition-colors">
+                                <img src="~/@sh.RelativePath" class="w-full h-full object-cover opacity-80 group-hover:opacity-100" alt="screenshot" />
+                            </div>
+                            <div class="text-xs text-gray-500 mt-1 text-center font-mono">@sh.CapturedUtc.ToLocalTime().ToString("HH:mm")</div>
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@if (Model.IsLive)
+{
+    @section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <script>
+        const sessionId = "@Model.Session.Id";
+        const conn = new signalR.HubConnectionBuilder().withUrl("/hubs/live").withAutomaticReconnect().build();
+        let reloadScheduled = false;
+        function scheduleReload() {
+            if (reloadScheduled) return;
+            reloadScheduled = true;
+            setTimeout(() => location.reload(), 1500);
+        }
+        conn.on("event", e => { if (e.sessionId === sessionId) scheduleReload(); });
+        conn.on("sessionEnded", e => { if (e.sessionId === sessionId) scheduleReload(); });
+        conn.start().catch(err => console.error(err));
+    </script>
+    }
+}

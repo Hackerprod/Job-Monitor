@@ -1,0 +1,39 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Pp]ublish/
+*.user
+
+# Visual Studio / Rider / VS Code
+.vs/
+.vscode/
+.idea/
+*.suo
+*.userprefs
+
+# .NET
+project.lock.json
+project.fragment.lock.json
+artifacts/
+*.binlog
+
+# SQLite database (runtime data)
+*.db
+*.db-shm
+*.db-wal
+
+# Screenshots y avatares subidos por los agentes (datos de runtime)
+src/JobMonitor.Web/wwwroot/screenshots/
+src/JobMonitor.Web/wwwroot/avatars/
+
+# Logs
+*.log
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Claude / herramientas locales
+.claude/
+WATCH.cmd

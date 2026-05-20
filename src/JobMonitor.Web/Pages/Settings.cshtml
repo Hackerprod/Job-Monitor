@@ -1,0 +1,98 @@
+@page
+@model SettingsModel
+@{
+    ViewData["Title"] = "Configuración";
+}
+
+<header class="h-16 bg-dark-800/50 border-b border-dark-600 flex items-center px-8 backdrop-blur-md">
+    <h2 class="text-xl font-bold">Configuración del Sistema</h2>
+</header>
+
+<div class="flex-1 overflow-y-auto p-8 max-w-4xl mx-auto w-full">
+    <div class="space-y-8">
+        <!-- Sección App Cliente (informativa) -->
+        <section>
+            <h3 class="text-lg font-bold mb-4 flex items-center gap-2">
+                <i class="fas fa-laptop text-accent-primary"></i> Configuración del Agente Windows
+            </h3>
+            <p class="text-xs text-gray-500 mb-3">Estos valores están <span class="text-accent-warning">hardcoded en el binario del agente</span>. Para cambiarlos hay que recompilar y redistribuir el ZIP.</p>
+            <div class="glass-card rounded-2xl p-6 space-y-6">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <p class="font-medium">Frecuencia de Screenshots</p>
+                        <p class="text-xs text-gray-500">El agente captura una imagen cada @Model.ScreenshotMinutes minutos</p>
+                    </div>
+                    <span class="bg-dark-700 rounded-lg px-3 py-2 text-sm font-mono text-gray-300">@Model.ScreenshotMinutes min</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <div>
+                        <p class="font-medium">Umbral de Inactividad</p>
+                        <p class="text-xs text-gray-500">Sin teclado/mouse durante @Model.IdleMinutes min → estado Idle</p>
+                    </div>
+                    <span class="bg-dark-700 rounded-lg px-3 py-2 text-sm font-mono text-gray-300">@Model.IdleMinutes min</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <div>
+                        <p class="font-medium">Intervalo de Heartbeat</p>
+                        <p class="text-xs text-gray-500">El agente notifica su estado cada @Model.HeartbeatSeconds segundos</p>
+                    </div>
+                    <span class="bg-dark-700 rounded-lg px-3 py-2 text-sm font-mono text-gray-300">@Model.HeartbeatSeconds s</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <div>
+                        <p class="font-medium">Detección de Desconexión</p>
+                        <p class="text-xs text-gray-500">Sin heartbeat durante @Model.SessionTimeoutMinutes min → sesión cerrada por Timeout</p>
+                    </div>
+                    <span class="bg-dark-700 rounded-lg px-3 py-2 text-sm font-mono text-gray-300">@Model.SessionTimeoutMinutes min</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sección Backend -->
+        <section>
+            <h3 class="text-lg font-bold mb-4 flex items-center gap-2">
+                <i class="fas fa-server text-accent-secondary"></i> Servidor
+            </h3>
+            <div class="glass-card rounded-2xl p-6 space-y-6">
+                <div class="space-y-2">
+                    <label class="text-sm font-medium">URL de Recepción</label>
+                    <input type="text" value="@Model.BackendBaseUrl" class="w-full bg-dark-700 border-none rounded-lg px-4 py-2 text-sm text-gray-400 font-mono" readonly>
+                    <p class="text-xs text-gray-500">Esta es la URL que escucha Kestrel. El agente apunta a su URL pública hardcoded.</p>
+                </div>
+                <div class="grid grid-cols-2 gap-6">
+                    <div>
+                        <label class="text-xs text-gray-500 uppercase font-bold">Trabajadores registrados</label>
+                        <p class="text-2xl font-bold mt-1">@Model.TotalWorkers</p>
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-500 uppercase font-bold">Con capturas activadas</label>
+                        <p class="text-2xl font-bold mt-1">@Model.WorkersWithScreenshots</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sección Acciones por trabajador -->
+        <section>
+            <h3 class="text-lg font-bold mb-4 flex items-center gap-2">
+                <i class="fas fa-shield-alt text-accent-warning"></i> Privacidad
+            </h3>
+            <div class="glass-card rounded-2xl p-6 space-y-4">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <p class="font-medium">Capturas por trabajador</p>
+                        <p class="text-xs text-gray-500">Las capturas se pueden desactivar individualmente desde la página de Trabajadores.</p>
+                    </div>
+                    <a asp-page="/Workers" class="bg-accent-primary hover:bg-blue-600 text-white px-5 py-2 rounded-lg text-sm font-medium transition-all">Gestionar →</a>
+                </div>
+                <div class="flex justify-between items-center pt-4 border-t border-dark-600">
+                    <div>
+                        <p class="font-medium">Deshabilitar trabajador</p>
+                        <p class="text-xs text-gray-500">Cuando un trabajador está deshabilitado, el agente deja de reportar (la configuración remota se aplica en el siguiente ciclo de 5 min).</p>
+                    </div>
+                    <a asp-page="/Workers" class="bg-dark-700 hover:bg-dark-600 text-gray-300 px-5 py-2 rounded-lg text-sm transition-all">Ver lista →</a>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>

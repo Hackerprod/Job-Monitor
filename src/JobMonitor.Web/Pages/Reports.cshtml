@@ -1,0 +1,203 @@
+@page
+@model ReportsModel
+@{
+    ViewData["Title"] = "Reportes";
+
+    string FmtHm(long s)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, s));
+        return $"{(int)t.TotalHours}h {t.Minutes:00}m";
+    }
+    string FmtHms(int s)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, s));
+        return $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}";
+    }
+
+    var goalDaySec = TimeSpan.FromHours(8).TotalSeconds;
+}
+
+<header class="h-16 bg-dark-800/50 border-b border-dark-600 flex items-center justify-between px-8 backdrop-blur-md">
+    <h2 class="text-xl font-bold">Reportes de Productividad</h2>
+    <div class="flex gap-3">
+        <span class="text-xs text-gray-500 self-center">@Model.EffectiveFrom.ToString("dd/MM/yy") → @Model.EffectiveTo.ToString("dd/MM/yy")</span>
+    </div>
+</header>
+
+<div class="flex-1 overflow-y-auto p-8 space-y-8">
+    <!-- Filtros -->
+    <form method="get" class="glass-card p-6 rounded-2xl flex flex-wrap gap-6 items-end">
+        <div class="space-y-2">
+            <label class="text-xs text-gray-500 uppercase font-bold">Desde</label>
+            <input type="date" name="From" value="@Model.EffectiveFrom.ToString("yyyy-MM-dd")" class="bg-dark-700 border-none rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-accent-primary block text-white">
+        </div>
+        <div class="space-y-2">
+            <label class="text-xs text-gray-500 uppercase font-bold">Hasta</label>
+            <input type="date" name="To" value="@Model.EffectiveTo.ToString("yyyy-MM-dd")" class="bg-dark-700 border-none rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-accent-primary block text-white">
+        </div>
+        <div class="space-y-2">
+            <label class="text-xs text-gray-500 uppercase font-bold">Trabajador</label>
+            <select name="WorkerId" class="bg-dark-700 border-none rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-accent-primary block w-56 text-white">
+                <option value="">Todos</option>
+                @foreach (var (id, name) in Model.WorkerOptions)
+                {
+                    <option value="@id" selected="@(Model.WorkerId == id)">@name</option>
+                }
+            </select>
+        </div>
+        <div class="flex gap-2">
+            <button type="submit" class="bg-accent-primary hover:bg-blue-600 text-white px-5 py-2 rounded-lg text-sm font-medium">Aplicar</button>
+            <a asp-page="/Reports" class="bg-dark-700 hover:bg-dark-600 text-gray-300 px-5 py-2 rounded-lg text-sm">Limpiar</a>
+        </div>
+    </form>
+
+    <!-- Gráfico Grande -->
+    <div class="glass-card p-6 rounded-2xl">
+        <h3 class="text-lg font-bold mb-6">Comparativa Diaria · Activo vs Inactivo vs Desconectado</h3>
+        <div class="h-80">
+            <canvas id="reportChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Tabla de Resumen -->
+    <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="p-6 border-b border-dark-600">
+            <h3 class="text-lg font-bold">Resumen por Trabajador</h3>
+        </div>
+        <table class="w-full text-left">
+            <thead class="bg-dark-700/50 border-b border-dark-600">
+                <tr class="text-gray-500 text-xs uppercase tracking-wider">
+                    <th class="px-6 py-4">Trabajador</th>
+                    <th class="px-6 py-4">Horas esperadas</th>
+                    <th class="px-6 py-4">Horas reales</th>
+                    <th class="px-6 py-4">Diferencia</th>
+                    <th class="px-6 py-4">Sesiones</th>
+                    <th class="px-6 py-4">Eficiencia</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-dark-600">
+                @if (Model.Summary.Count == 0)
+                {
+                    <tr><td colspan="6" class="px-6 py-12 text-center text-gray-500">Sin datos en el rango seleccionado.</td></tr>
+                }
+                @foreach (var s in Model.Summary)
+                {
+                    var diff = s.ActualActiveSec - s.ExpectedSec;
+                    var diffSign = diff >= 0 ? "+" : "-";
+                    var diffColor = diff >= 0 ? "secondary" : "danger";
+                    var effColor = s.EfficiencyPct >= 80 ? "secondary" : s.EfficiencyPct >= 50 ? "warning" : "danger";
+                    <tr class="hover:bg-white/5">
+                        <td class="px-6 py-4 text-sm font-medium">@s.DisplayName</td>
+                        <td class="px-6 py-4 text-sm">@FmtHm(s.ExpectedSec)</td>
+                        <td class="px-6 py-4 text-sm">@FmtHm(s.ActualActiveSec)</td>
+                        <td class="px-6 py-4 text-sm text-accent-@diffColor">@diffSign@FmtHm(Math.Abs(diff))</td>
+                        <td class="px-6 py-4 text-sm">@s.SessionCount</td>
+                        <td class="px-6 py-4">
+                            <span class="text-accent-@effColor font-bold">@s.EfficiencyPct.ToString("0.0")%</span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Historial detallado por día -->
+    @if (Model.DayGroups.Count > 0)
+    {
+        <div class="space-y-6">
+            <h3 class="text-lg font-bold">Sesiones cerradas</h3>
+            @foreach (var day in Model.DayGroups)
+            {
+                var dayPct = goalDaySec == 0 ? 0 : Math.Min(100, (int)(day.TotalActiveSeconds * 100.0 / goalDaySec));
+                var pctColor = dayPct >= 95 ? "secondary" : dayPct >= 60 ? "warning" : "danger";
+
+                <div class="glass-card rounded-2xl overflow-hidden">
+                    <div class="px-6 py-4 border-b border-dark-600 bg-dark-700/50 flex items-center justify-between flex-wrap gap-3">
+                        <div>
+                            <h4 class="text-sm font-bold">@day.Day.ToString("dddd, dd 'de' MMMM yyyy")</h4>
+                            <p class="text-xs text-gray-500">@day.Sessions.Count sesión@(day.Sessions.Count == 1 ? "" : "es") · total activo @FmtHm(day.TotalActiveSeconds)</p>
+                        </div>
+                        <div class="w-40">
+                            <div class="h-2 bg-dark-600 rounded-full overflow-hidden">
+                                <div class="h-2 bg-accent-@pctColor rounded-full" style="width: @dayPct%"></div>
+                            </div>
+                            <div class="text-xs text-gray-500 mt-1 text-right">@dayPct% de 8h</div>
+                        </div>
+                    </div>
+                    <div class="divide-y divide-dark-600">
+                        @foreach (var s in day.Sessions)
+                        {
+                            var total = (int)(s.EndUtc - s.StartUtc).TotalSeconds;
+                            var reasonColor = s.EndReason switch
+                            {
+                                "UserClosed" => "bg-dark-600 text-gray-400",
+                                "Timeout" => "bg-accent-warning/10 text-accent-warning",
+                                "Crash" => "bg-accent-danger/10 text-accent-danger",
+                                _ => "bg-dark-600 text-gray-400"
+                            };
+                            <a asp-page="/Session" asp-route-id="@s.SessionId" class="block px-6 py-4 hover:bg-white/5 transition-colors">
+                                <div class="flex items-center justify-between flex-wrap gap-3">
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-2 mb-1">
+                                            <span class="text-sm font-medium">@s.DisplayName</span>
+                                            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full @reasonColor">@s.EndReason</span>
+                                        </div>
+                                        <p class="text-xs text-gray-500 font-mono">@s.StartUtc.ToLocalTime().ToString("HH:mm") → @s.EndUtc.ToLocalTime().ToString("HH:mm") <span class="text-gray-600">(@FmtHm(total))</span></p>
+                                    </div>
+                                    <div class="flex items-center gap-5 text-sm font-mono">
+                                        <div class="text-center">
+                                            <div class="text-[10px] text-gray-500 uppercase">Activo</div>
+                                            <div class="text-accent-secondary font-semibold">@FmtHms(s.ActiveSeconds)</div>
+                                        </div>
+                                        <div class="text-center">
+                                            <div class="text-[10px] text-gray-500 uppercase">Inactivo</div>
+                                            <div class="text-accent-warning font-semibold">@FmtHms(s.IdleSeconds)</div>
+                                        </div>
+                                        @if (s.DisconnectedSeconds > 0)
+                                        {
+                                            <div class="text-center">
+                                                <div class="text-[10px] text-gray-500 uppercase">Desc.</div>
+                                                <div class="text-accent-danger font-semibold">@FmtHms(s.DisconnectedSeconds)</div>
+                                            </div>
+                                        }
+                                        <i class="fas fa-chevron-right text-gray-600 text-xs"></i>
+                                    </div>
+                                </div>
+                            </a>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@section Scripts {
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const labels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Daily.Select(d => d.Label)));
+    const activeData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Daily.Select(d => Math.Round(d.ActiveSec / 3600.0, 2))));
+    const idleData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Daily.Select(d => Math.Round(d.IdleSec / 3600.0, 2))));
+    const discData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Daily.Select(d => Math.Round(d.DisconnectedSec / 3600.0, 2))));
+
+    new Chart(document.getElementById('reportChart').getContext('2d'), {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                { label: 'Activo (h)', data: activeData, backgroundColor: '#10b981', borderRadius: 6 },
+                { label: 'Inactivo (h)', data: idleData, backgroundColor: '#f59e0b', borderRadius: 6 },
+                { label: 'Desconectado (h)', data: discData, backgroundColor: '#ef4444', borderRadius: 6 }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+                y: { stacked: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b' } },
+                x: { stacked: true, grid: { display: false }, ticks: { color: '#64748b' } }
+            },
+            plugins: { legend: { position: 'bottom', labels: { color: '#94a3b8' } } }
+        }
+    });
+</script>
+}

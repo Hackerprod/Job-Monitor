@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/JobMonitor.Agent.Core/JobMonitor.Agent.Core.csproj" />
+    <Project Path="src/JobMonitor.Agent.Tray/JobMonitor.Agent.Tray.csproj" />
+    <Project Path="src/JobMonitor.Shared/JobMonitor.Shared.csproj" />
+    <Project Path="src/JobMonitor.Web/JobMonitor.Web.csproj" />
+  </Folder>
+</Solution>
